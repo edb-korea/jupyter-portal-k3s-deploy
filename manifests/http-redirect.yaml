@@ -1,0 +1,25 @@
+# http://<host>/jupyter -> https (the HTTPS Ingress is created by the Helm chart)
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: jupyter
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jupyter-http-redirect
+  namespace: jupyter
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: jupyter-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - {path: /jupyter, pathType: Prefix, backend: {service: {name: proxy-public, port: {name: http}}}}

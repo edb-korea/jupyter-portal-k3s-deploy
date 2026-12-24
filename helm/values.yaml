@@ -1,0 +1,102 @@
+# JupyterHub (chart 4.5.0 / JupyterHub 5.5.5) for a single-node k3s, served at /jupyter.
+# Applied by scripts/deploy.sh.
+hub:
+  baseUrl: /jupyter
+  # After login show the portal home instead of starting a container right away.
+  redirectToServer: false
+  # Upper bound of simultaneously running Jupyter containers (6 x 2G memory limit = 12G).
+  activeServerLimit: 6
+  config:
+    JupyterHub:
+      # Admins can list and stop containers, but cannot open other users' notebooks.
+      admin_access: false
+    Authenticator:
+      admin_users: [admin]
+      # Who may log in is decided by NativeAuthenticator (accounts approved by an admin).
+      allow_all: true
+    NativeAuthenticator:
+      open_signup: false
+      minimum_password_length: 10
+      check_common_password: true
+      allowed_failed_logins: 5
+      seconds_before_next_try: 300
+  extraEnv:
+    PORTAL_ADMIN_PASSWORD:
+      valueFrom:
+        secretKeyRef: {name: jupyter-portal-admin, key: password}
+  extraConfig:
+    10-authenticator: |
+      import os
+      from nativeauthenticator import NativeAuthenticator
+
+      class PortalAuthenticator(NativeAuthenticator):
+          """Creates the 'admin' account at first start.
+
+          Otherwise whoever signs up as 'admin' first would own the portal.
+          An existing account is never changed (the admin may have changed the password).
+          """
+
+          def __init__(self, *args, **kwargs):
+              super().__init__(*args, **kwargs)
+              if not self.user_exists("admin"):
+                  if not self.create_user("admin", os.environ["PORTAL_ADMIN_PASSWORD"]):
+                      raise RuntimeError("could not create the admin account (weak password?)")
+
+      c.JupyterHub.authenticator_class = PortalAuthenticator
+      c.NativeAuthenticator.admin_users = {"admin"}
+  db:
+    pvc:
+      annotations:
+        helm.sh/resource-policy: keep   # keep the accounts on helm uninstall
+  templatePaths: [/etc/jupyterhub/portal-templates]
+  # content comes from templates/home.html (helm --set-file in deploy.sh)
+  extraFiles:
+    home:
+      mountPath: /etc/jupyterhub/portal-templates/home.html
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
+proxy:
+  service:
+    type: ClusterIP   # Traefik already owns ports 80/443
+  chp:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 512Mi}
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  extraPaths:   # the chart only routes /jupyter/
+    - path: /jupyter
+      pathType: Prefix
+      backend: {service: {name: proxy-public, port: {name: http}}}
+
+singleuser:
+  image:
+    # The last tag whose JupyterHub major.minor matches the hub (5.5.x).
+    name: quay.io/jupyter/scipy-notebook
+    tag: hub-5.5.1
+  defaultUrl: /lab
+  startTimeout: 300
+  cpu: {guarantee: 0.1, limit: 2}
+  memory: {guarantee: 512M, limit: 2G}
+  storage:
+    capacity: 10Gi    # local-path does not enforce the size
+
+# Containers are reclaimed only by the user or an admin. Set enabled: true to also
+# stop containers that were idle for `timeout` seconds.
+cull:
+  enabled: false
+  timeout: 28800
+
+# Single node: the extra scheduler and the continuous image puller have no use.
+scheduling:
+  userScheduler: {enabled: false}
+  userPlaceholder: {enabled: false}
+prePuller:
+  continuous: {enabled: false}

@@ -1,0 +1,44 @@
+{% extends "page.html" %}
+{# Portal home: request / open / release the user's Jupyter container. #}
+{% block main %}
+<div class="container text-center" style="max-width: 720px">
+  <h1>내 Jupyter</h1>
+  {% if default_server.pending %}
+    <p class="lead" id="status">{{ "회수 중입니다…" if default_server.pending == "stop" else "준비 중입니다…" }}</p>
+    <script>setTimeout(() => location.reload(), 2000);</script>
+  {% elif default_server.active %}
+    <p class="lead" id="status">사용 중</p>
+    <p>접속 URL: <a id="server-url" href="{{ user.server_url() }}">{{ user.server_url() }}</a></p>
+    <a id="start" role="button" class="btn btn-lg btn-primary" href="{{ user.server_url() }}">Jupyter 열기</a>
+    <a id="stop" role="button" class="btn btn-lg btn-danger">사용 취소 (컨테이너 회수)</a>
+    <p class="text-muted" style="margin-top: 1em">
+      회수하면 실행 중인 커널은 종료되고, 홈 디렉터리(/home/jovyan)의 파일은 보존됩니다.
+    </p>
+  {% else %}
+    <p class="lead" id="status">사용 중인 컨테이너가 없습니다.</p>
+    <a id="start" role="button" class="btn btn-lg btn-primary" href="{{ base_url }}spawn/{{ user.name }}">Jupyter 사용 요청</a>
+  {% endif %}
+  <hr>
+  <p>
+    {% if user.admin %}
+      <a href="{{ base_url }}admin">컨테이너 현황 / 강제 회수</a> ·
+      <a href="{{ base_url }}authorize">가입 승인</a> ·
+    {% endif %}
+    <a href="{{ base_url }}change-password">비밀번호 변경</a>
+  </p>
+</div>
+{% endblock main %}
+{% block script %}
+  {{ super() }}
+  <script>
+    // show the full address, so that it can be copied
+    const link = document.getElementById("server-url");
+    if (link) link.textContent = link.href;
+    // home.js sends the stop request; redraw the page once it was accepted
+    require(["jquery", "home"], ($) => {
+      $(document).ajaxSuccess((e, xhr, opts) => {
+        if ((opts.type || opts.method) === "DELETE") location.reload();
+      });
+    });
+  </script>
+{% endblock script %}
