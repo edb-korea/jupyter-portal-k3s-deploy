@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Install or update the Jupyter portal (JupyterHub) on k3s. Safe to re-run.
 #
-#   ./scripts/deploy.sh
+#   ./scripts/build-image.sh       # once, and after changing image/Dockerfile
+#   ./scripts/set-datasources.sh   # once: WarehousePG / MinIO accounts
+#   ./scripts/deploy.sh [extra helm options]
 #
 # Settings (environment variables):
 #   PORTAL_ADMIN_PASSWORD  initial password of "admin" (min 10 chars; generated if unset).
@@ -24,7 +26,7 @@ fi
 helm upgrade --install jupyterhub jupyterhub --repo https://hub.jupyter.org/helm-chart/ \
   --version "${CHART_VERSION}" --namespace "${NS}" --values helm/values.yaml \
   --set-file hub.extraFiles.home.stringData=templates/home.html \
-  --timeout "${HELM_TIMEOUT:-20m}" --wait >/dev/null
+  --timeout "${HELM_TIMEOUT:-20m}" --wait "$@" >/dev/null
 kubectl apply -f manifests/http-redirect.yaml
 kubectl -n "${NS}" get pods
 

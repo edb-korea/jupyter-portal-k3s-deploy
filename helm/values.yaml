@@ -4,8 +4,8 @@ hub:
   baseUrl: /jupyter
   # After login show the portal home instead of starting a container right away.
   redirectToServer: false
-  # Upper bound of simultaneously running Jupyter containers (6 x 2G memory limit = 12G).
-  activeServerLimit: 6
+  # Upper bound of simultaneously running Jupyter containers (3 x 2G memory limit = 6G).
+  activeServerLimit: 3
   config:
     JupyterHub:
       # Admins can list and stop containers, but cannot open other users' notebooks.
@@ -78,21 +78,41 @@ ingress:
 
 singleuser:
   image:
-    # The last tag whose JupyterHub major.minor matches the hub (5.5.x).
-    name: quay.io/jupyter/scipy-notebook
-    tag: hub-5.5.1
+    # built by scripts/build-image.sh (scipy-notebook + psycopg2 + boto3)
+    name: docker.io/library/jupyter-portal-notebook
+    tag: 5.5.1-1
+    pullPolicy: IfNotPresent
   defaultUrl: /lab
   startTimeout: 300
   cpu: {guarantee: 0.1, limit: 2}
   memory: {guarantee: 512M, limit: 2G}
+  # Data sources. libpq and boto3 read these variables by themselves.
+  # Accounts come from the Secret created by scripts/set-datasources.sh.
+  extraEnv:
+    PGHOST: 192.0.2.10
+    PGPORT: "5432"
+    PGDATABASE: gpadmin
+    PGUSER: {valueFrom: {secretKeyRef: {name: jupyter-datasources, key: pg_user, optional: true}}}
+    PGPASSWORD: {valueFrom: {secretKeyRef: {name: jupyter-datasources, key: pg_password, optional: true}}}
+    AWS_ENDPOINT_URL: http://192.0.2.20:9000
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: {valueFrom: {secretKeyRef: {name: jupyter-datasources, key: s3_access_key, optional: true}}}
+    AWS_SECRET_ACCESS_KEY: {valueFrom: {secretKeyRef: {name: jupyter-datasources, key: s3_secret_key, optional: true}}}
+  # Private addresses are blocked by default; open only the data sources.
+  networkPolicy:
+    egress:
+      - to: [{ipBlock: {cidr: 192.0.2.10/32}}]   # WarehousePG
+        ports: [{port: 5432, protocol: TCP}]
+      - to: [{ipBlock: {cidr: 192.0.2.20/32}}]    # MinIO S3 API
+        ports: [{port: 9000, protocol: TCP}]
   storage:
     capacity: 10Gi    # local-path does not enforce the size
 
-# Containers are reclaimed only by the user or an admin. Set enabled: true to also
-# stop containers that were idle for `timeout` seconds.
+# Stop containers that were idle for 8 hours (checked every 10 minutes). Files are kept.
 cull:
-  enabled: false
+  enabled: true
   timeout: 28800
+  every: 600
 
 # Single node: the extra scheduler and the continuous image puller have no use.
 scheduling:
