@@ -33,7 +33,7 @@ DATA_CHECKS = [
      "import psycopg2; c = psycopg2.connect('').cursor(); c.execute('select 1'); print(c.fetchone()[0])", "1"),
     ("notebook lists MinIO buckets", "import boto3; boto3.client('s3').list_buckets(); print('ok')", "ok"),
     ("other private ports stay blocked",  # the k3s host's sshd
-     "import socket; s = socket.socket(); s.settimeout(4); print(s.connect_ex(('192.0.2.20', 22)) != 0)", "True"),
+     "import socket; s = socket.socket(); s.settimeout(4); print(s.connect_ex(('NODE_IP', 22)) != 0)", "True"),
 ]
 
 
@@ -142,7 +142,10 @@ def main():
         check("JupyterLab opens at the URL", status == 200 and f"/user/{user}/lab" in url, f"{status} {url}")
         check("notebook kernel is reachable (WebSocket)", kernel_handshake(member, user) == 101)
         kubectl("exec", pods(user)[0], "-c", "notebook", "--", "sh", "-c", "echo kept > /home/jovyan/e2e.txt")
+        node_ip = kubectl("get", "nodes", "-o",
+                          "jsonpath={.items[0].status.addresses[?(@.type=='InternalIP')].address}").split()[0]
         for name, code, expected in DATA_CHECKS:
+            code = code.replace("NODE_IP", node_ip)
             out = kubectl("exec", pods(user)[0], "-c", "notebook", "--", "python", "-W", "ignore", "-c", code)
             check(name, out.strip() == expected, out)
         outsider = Session().request(f"/user/{user}/lab")[1]

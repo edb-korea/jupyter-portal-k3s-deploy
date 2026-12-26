@@ -28,6 +28,23 @@ kubectl -n jupyter get secret jupyter-portal-admin -o jsonpath='{.data.password}
 `https://<서버 주소>/jupyter` 로 접속합니다. 호스트 이름을 제한하지 않아 다른 주소로도 열립니다. Traefik의 자체 서명 인증서라 브라우저 경고가 나옵니다.
 Secret의 비밀번호는 계정을 처음 만들 때만 쓰입니다. 화면에서 바꾸면 Secret과 달라지고, `e2e_test.py`의 관리자 로그인도 실패합니다.
 
+### 데이터 소스 주소
+
+`helm/values.yaml`의 `192.0.2.x`는 예시 주소입니다. 실제 주소는 `helm/values.local.yaml`에 적으면 `deploy.sh`가 덮어씁니다(git에는 올라가지 않음).
+
+```yaml
+singleuser:
+  extraEnv:
+    PGHOST: <WarehousePG IP>
+    AWS_ENDPOINT_URL: http://<MinIO IP>:9000
+  networkPolicy:
+    egress:   # 목록 전체가 교체되므로 둘 다 적습니다
+      - to: [{ipBlock: {cidr: <WarehousePG IP>/32}}]
+        ports: [{port: 5432, protocol: TCP}]
+      - to: [{ipBlock: {cidr: <MinIO IP>/32}}]
+        ports: [{port: 9000, protocol: TCP}]
+```
+
 ## 동작과 설정 (`helm/values.yaml`)
 
 - **자원**: 컨테이너당 최대 CPU 2, 메모리 2G. 동시에 최대 3개(`activeServerLimit`).

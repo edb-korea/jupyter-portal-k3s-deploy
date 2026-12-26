@@ -86,6 +86,7 @@ singleuser:
   startTimeout: 300
   cpu: {guarantee: 0.1, limit: 2}
   memory: {guarantee: 512M, limit: 2G}
+  # The 192.0.2.x addresses are examples: put the real ones in helm/values.local.yaml (see README).
   # Data sources. libpq and boto3 read these variables by themselves.
   # Accounts come from the Secret created by scripts/set-datasources.sh.
   extraEnv:

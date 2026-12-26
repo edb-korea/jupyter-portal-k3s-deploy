@@ -1,3 +1,4 @@
 .env
 *.tgz
 __pycache__/
+helm/values.local.yaml

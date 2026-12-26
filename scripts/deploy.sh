@@ -23,8 +23,15 @@ if ! kubectl -n "${NS}" get secret jupyter-portal-admin >/dev/null 2>&1; then
     | kubectl -n "${NS}" create secret generic jupyter-portal-admin --from-file=password=/dev/stdin
 fi
 
+LOCAL_VALUES=()
+if [ -f helm/values.local.yaml ]; then
+  LOCAL_VALUES=(--values helm/values.local.yaml)
+else
+  echo "helm/values.local.yaml not found: using the example data source addresses (see README)." >&2
+fi
+
 helm upgrade --install jupyterhub jupyterhub --repo https://hub.jupyter.org/helm-chart/ \
-  --version "${CHART_VERSION}" --namespace "${NS}" --values helm/values.yaml \
+  --version "${CHART_VERSION}" --namespace "${NS}" --values helm/values.yaml "${LOCAL_VALUES[@]}" \
   --set-file hub.extraFiles.home.stringData=templates/home.html \
   --timeout "${HELM_TIMEOUT:-20m}" --wait "$@" >/dev/null
 kubectl apply -f manifests/http-redirect.yaml
